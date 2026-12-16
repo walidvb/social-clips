@@ -1833,6 +1833,11 @@ async function renderClip(c, onProg) {
   }
   return renderClipMain(c, onProg);
 }
+// Exports are named after "Your name"; block them until it's filled in (the default text doesn't count).
+function nameMissing(list) {
+  if (!list.some((c) => { const n = (eff(c).artist || "").trim(); return !n || n === DEFAULTS.artist; })) return false;
+  banner("Add your name before exporting."); $("artist").focus(); return true;
+}
 function clipFilename(c) {
   const i = S.clips.indexOf(c) + 1;
   return `${slug(eff(c).artist)}-clip${String(i).padStart(2, "0")}-at-${fmtT(c.start, 0).replace(/:/g, "-")}.mp4`;
@@ -2168,7 +2173,7 @@ async function renderOne(c) {
   renderList();
 }
 async function saveOne(c) {
-  if (!c.out) return;
+  if (!c.out || nameMissing([c])) return;
   try { await saveBlob(c.out, clipFilename(c)); }
   catch (e) { saveFailed(e, clipFilename(c)); }
 }
@@ -2178,7 +2183,7 @@ $("renderAll").onclick = async () => {
   const wide = todo.length > 1 && (await workersReady());
   await Promise.all(Array.from({ length: wide ? Math.min(poolSize(), todo.length) : 1 }, lane));
 };
-$("saveAll").onclick = async () => { for (const c of S.clips) if (c.state === "done") await saveOne(c); };
+$("saveAll").onclick = async () => { const done = S.clips.filter((c) => c.state === "done"); if (nameMissing(done)) return; for (const c of done) await saveOne(c); };
 // Minimal ZIP writer (stored, no compression: MP4s don't shrink anyway).
 const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(u8) { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
@@ -2201,7 +2206,7 @@ async function makeZip(files) {
   return new Blob([...parts, ...central, end.buffer], { type: "application/zip" });
 }
 $("saveZip").onclick = async () => {
-  const done = S.clips.filter((c) => c.state === "done" && c.out); if (!done.length) return;
+  const done = S.clips.filter((c) => c.state === "done" && c.out); if (!done.length || nameMissing(done)) return;
   $("saveZip").disabled = true; banner(`Packing ${done.length} clip${done.length > 1 ? "s" : ""}…`);
   try {
     const zip = await makeZip(done.map((c) => ({ name: clipFilename(c), blob: c.out })));
