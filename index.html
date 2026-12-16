@@ -1936,6 +1936,15 @@ function drawOverview() {
   const [a, b] = viewRange();
   ctx.fillStyle = "#ffffff"; ctx.fillRect(S.cursor / dur * w - d, 0, 2 * d, h);
   ctx.strokeStyle = "#ebe7de"; ctx.lineWidth = 1.5 * d; ctx.strokeRect(a / dur * w + d, d, Math.max(4 * d, (b - a) / dur * w - 2 * d), h - 2 * d);
+  if (ovHoverF != null) { // hover: time under the pointer
+    const hx = ovHoverF * w, ht = ovHoverF * dur;
+    ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.fillRect(hx - d / 2, 0, d, h);
+    ctx.font = `600 ${11 * d}px "JetBrains Mono", monospace`;
+    const txt = fmtT(ht, 0), px = 6 * d, bw = ctx.measureText(txt).width + px * 2, bh = 18 * d;
+    let bx = hx + 6 * d; if (bx + bw > w) bx = hx - 6 * d - bw; bx = clamp(bx, 0, Math.max(0, w - bw));
+    ctx.fillStyle = "rgba(11,12,16,.88)"; ctx.beginPath(); ctx.roundRect(bx, 4 * d, bw, bh, 4 * d); ctx.fill();
+    ctx.fillStyle = "#ffae22"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(txt, bx + px, 4 * d + bh / 2); ctx.textBaseline = "alphabetic";
+  }
 }
 function niceStep(len) { for (const s of [1, 2, 5, 10, 15, 30, 60, 120, 300]) if (len / s <= 10) return s; return 600; }
 function drawDetail() {
@@ -1978,7 +1987,7 @@ function drawDetail() {
 function redraw() { drawOverview(); drawDetail(); }
 
 /* --- overview: click plays from a point, drag scrubs the playhead --- */
-let ovDrag = null;
+let ovDrag = null, ovHoverF = null; // ovHoverF: pointer position on the overview as a 0-1 fraction
 const ovT = (e) => { const r = ov.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1) * S.src.duration; };
 function scrubTo(t) {
   S.cursor = t; S.viewCenter = t; S.monMode = "set"; S.follow = true;
@@ -1987,6 +1996,7 @@ function scrubTo(t) {
 }
 ov.addEventListener("pointerdown", (e) => { if (!S.src) return; ovDrag = { x: e.clientX, moved: false }; ov.setPointerCapture(e.pointerId); });
 ov.addEventListener("pointermove", (e) => {
+  const r = ov.getBoundingClientRect(); ovHoverF = S.src ? clamp((e.clientX - r.left) / r.width, 0, 1) : null; drawOverview();
   if (!ovDrag) return;
   if (!ovDrag.moved && Math.abs(e.clientX - ovDrag.x) < 4) return;
   ovDrag.moved = true; stopPlay(); scrubTo(ovT(e));
@@ -1997,6 +2007,7 @@ ov.addEventListener("pointerup", (e) => {
   if (!moved) { const t = ovT(e); S.viewCenter = t; listenAt(t); }
 });
 ov.addEventListener("pointercancel", () => (ovDrag = null));
+ov.addEventListener("pointerleave", () => { ovHoverF = null; drawOverview(); });
 ov.addEventListener("wheel", (e) => {
   if (!S.src || !e.deltaY) return; e.preventDefault();
   const [a, b] = viewRange(), len = b - a, dur = S.src.duration, t = ovT(e);
